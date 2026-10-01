@@ -60,6 +60,7 @@ public class AppConfig
 		RefundCondition.UserBlocked,
 		RefundCondition.SongUnavailable,
 		RefundCondition.SongTooLong,
+		RefundCondition.SongAlreadyInQueue,
 		RefundCondition.TrackIsExplicit,
 		RefundCondition.SongBlocked,
 		RefundCondition.QueueLimitReached,

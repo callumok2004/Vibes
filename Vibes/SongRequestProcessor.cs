@@ -199,6 +199,27 @@ public class SongRequestProcessor
 
 	// -- Core validation + queue -----------------------------------------------
 
+	private static bool IsSameSong(string trackIdA, string artistA, string titleA,
+	                               string trackIdB, string artistB, string titleB) =>
+		trackIdA == trackIdB ||
+		(titleA.Equals(titleB, StringComparison.OrdinalIgnoreCase) &&
+		 artistA.Equals(artistB, StringComparison.OrdinalIgnoreCase));
+
+	private static bool IsAlreadyQueued(SpotifyTrackInfo track) {
+		if (SongQueue.Pending.Any(r => !r.IsPlayed &&
+		        IsSameSong(r.TrackId, r.Artist, r.Title, track.TrackId, track.Artist, track.Title)))
+			return true;
+
+		var current = SpotifyService.Instance.CurrentTrack;
+		if (current != null &&
+		    IsSameSong(current.TrackId, current.Artist, current.Title, track.TrackId, track.Artist, track.Title))
+			return true;
+
+		// Songs queued directly in Spotify (not through a request) aren't tracked in SongQueue
+		return SpotifyService.Instance.Queue.Any(t =>
+			IsSameSong(t.TrackId, t.Artist, t.Title, track.TrackId, track.Artist, track.Title));
+	}
+
 	private async Task ProcessAsync(TwitchChatMessage msg, string query, SongRequestSource source) {
 		var cfg   = AppConfig.Instance;
 		var user  = msg.DisplayName;
@@ -324,7 +345,7 @@ public class SongRequestProcessor
 		}
 
 		// Already queued
-		if (SongQueue.Pending.Any(r => r.TrackId == track.TrackId && !r.IsPlayed)) {
+		if (IsAlreadyQueued(track)) {
 			await ReplyAsync(Format(cfg.BotRespIsInQueue, user: user));
 			await Refund(RefundCondition.SongAlreadyInQueue);
 			return;

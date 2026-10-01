@@ -29,6 +29,8 @@ public class SpotifyService
 	public event Action<string>?                   StatusChanged;
 
 	public SpotifyTrackInfo? CurrentTrack { get; private set; }
+	// Last successfully polled Spotify queue
+	public List<SpotifyTrackInfo> Queue { get; private set; } = [];
 	public bool IsAuthorized =>
 		!string.IsNullOrEmpty(Credentials.Instance.SpotifyAccessToken) &&
 		!string.IsNullOrEmpty(Credentials.Instance.SpotifyRefreshToken);
@@ -217,6 +219,7 @@ public class SpotifyService
 
 			var queue = await GetQueueAsync();
 			if (queue == null) return; // fetch failed - keep last known queue, don't reconcile
+			Queue = queue;
 			if (AppConfig.Instance.PruneRemovedFromSpotify)
 				SongQueue.Reconcile(queue, CurrentTrack?.TrackId);
 			QueueChanged?.Invoke(queue);

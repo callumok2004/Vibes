@@ -600,6 +600,7 @@ public partial class MainWindow : Window
 			.Replace("{title}",     "Get Lucky")
 			.Replace("{song}",      "Daft Punk - Get Lucky")
 			.Replace("{requester}", ", requested by @Viewer123")
+			.Replace("{url}",       "https://open.spotify.com/track/69kOkLUCkxIZYexIgSG8rq")
 			.Replace("{queue}",     "#1 Daft Punk - Get Lucky | #2 Avicii - Levels")
 			.Replace("{state}",     "enabled")
 			.Replace("{level}",     "Subscriber")

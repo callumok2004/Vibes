@@ -90,7 +90,8 @@ public class SongRequestProcessor
 				if (track == null) { await ReplyAsync("Nothing is playing right now."); return; }
 				var req = SongQueue.Pending.FirstOrDefault(r => r.TrackId == track.TrackId);
 				var requester = req != null ? $", requested by @{req.Requester}" : "";
-				await ReplyAsync(Format(cfg.BotRespSong, artist: track.Artist, title: track.Title, requester: requester));
+				await ReplyAsync(Format(cfg.BotRespSong, artist: track.Artist, title: track.Title, requester: requester,
+					url: string.IsNullOrEmpty(track.TrackId) ? "" : $"https://open.spotify.com/track/{track.TrackId}"));
 				break;
 			}
 			case CommandType.Next: {
@@ -455,7 +456,7 @@ public class SongRequestProcessor
 
 	private static string Format(string template,
 		string user = "", string artist = "", string title = "", string queue = "",
-		string state = "", string level = "", string requester = "",
+		string state = "", string level = "", string requester = "", string url = "",
 		int pos = 0, int cd = 0, int max = 0, int ttp = 0, int votes = 0, int needed = 0, int vol = 0) {
 		return template
 			.Replace("{user}",      user)
@@ -466,6 +467,7 @@ public class SongRequestProcessor
 			.Replace("{state}",     state)
 			.Replace("{level}",     level)
 			.Replace("{requester}", requester)
+			.Replace("{url}",       url)
 			.Replace("{pos}",       pos.ToString())
 			.Replace("{cd}",        cd.ToString())
 			.Replace("{max}",       max.ToString())

@@ -997,7 +997,7 @@
 							<!-- BOT RESPONSES -->
 							<StackPanel x:Name="CatResponses" Visibility="Collapsed">
 								<TextBlock Margin="0,0,0,6" FontFamily="Segoe UI" FontSize="11" FontWeight="Bold" Foreground="#ADADB8" Text="BOT RESPONSES" />
-								<TextBlock Margin="0,0,0,10" FontFamily="Segoe UI" FontSize="11" Foreground="#4A4A55" Text="Placeholders: {user} {artist} {title} {song} {requester} {pos} {ttp} {cd} {max} {level} {votes} {needed} {state}" TextWrapping="Wrap" />
+								<TextBlock Margin="0,0,0,10" FontFamily="Segoe UI" FontSize="11" Foreground="#4A4A55" Text="Placeholders: {user} {artist} {title} {song} {requester} {url} {pos} {ttp} {cd} {max} {level} {votes} {needed} {state}" TextWrapping="Wrap" />
 								<Border Margin="0,0,0,2" Padding="18,10" Background="#0E0E10" CornerRadius="4" Tag="success added queue response">
 									<StackPanel>
 										<Grid><TextBlock VerticalAlignment="Center" FontFamily="Segoe UI" FontSize="12" Foreground="#ADADB8" Text="Song added successfully" /><Button HorizontalAlignment="Right" VerticalAlignment="Center" Content="Reset" Tag="RespSuccessInput" Click="ResetResponse_Click" Style="{StaticResource ActionBtn}" Padding="8,2" FontSize="11" /></Grid>

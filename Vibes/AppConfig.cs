@@ -70,7 +70,7 @@ public class AppConfig
 	];
 
 	// -- BOT RESPONSES ---------------------------------------------------------
-	// Placeholders: {user} {artist} {title} {song} {pos} {ttp} {cd} {max} {level} {votes} {needed} {state} {vol}
+	// Placeholders: {user} {artist} {title} {song} {url} {pos} {ttp} {cd} {max} {level} {votes} {needed} {state} {vol}
 	public string BotRespSuccess { get; set; } = "@{user} - {artist} - {title} added to queue at #{pos}!";
 	public string BotRespError { get; set; } = "@{user} Something went wrong adding that song.";
 	public string BotRespNoSong { get; set; } = "@{user} No song found for that search.";

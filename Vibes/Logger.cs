@@ -1,6 +1,6 @@
 using System.Collections.ObjectModel;
 using System.Text.RegularExpressions;
-using System.Windows.Threading;
+using Avalonia.Threading;
 
 namespace Vibes;
 
@@ -46,17 +46,19 @@ public partial class AppLogger : ILogger
 	private readonly ObservableCollection<LogEntry> _entries = [];
 	public ObservableCollection<LogEntry> Entries => _entries;
 
-	private Dispatcher? _dispatcher;
-	public void SetDispatcher(Dispatcher dispatcher) => _dispatcher = dispatcher;
+	private const int MaxEntries = 2000;
 
 	public void Log(LogLevel level, string messageTemplate, params object[] args) {
 		string message = FormatTemplate(messageTemplate, args);
 		var entry = new LogEntry { Timestamp = DateTime.Now, Level = level, Message = message };
 
-		if (_dispatcher != null && !_dispatcher.CheckAccess())
-			_dispatcher.BeginInvoke(() => _entries.Add(entry));
-		else
-			_entries.Add(entry);
+		if (Dispatcher.UIThread.CheckAccess()) Append(entry);
+		else Dispatcher.UIThread.Post(() => Append(entry));
+	}
+
+	private void Append(LogEntry entry) {
+		if (_entries.Count >= MaxEntries) _entries.RemoveAt(0);
+		_entries.Add(entry);
 	}
 
 	public void Verbose(string messageTemplate, params object[] args) => Log(LogLevel.Verbose, messageTemplate, args);

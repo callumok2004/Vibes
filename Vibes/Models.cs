@@ -105,3 +105,15 @@ public class RequestObject
 
 	public string Display => $"{Artist} - {Title}";
 }
+
+public class BlockedTrack
+{
+	public string TrackId { get; set; } = "";
+	public string Title   { get; set; } = "";
+	public string Artist  { get; set; } = "";
+
+	public bool Matches(SpotifyTrackInfo track) =>
+		TrackId == track.TrackId ||
+		(Title.Equals(track.Title, StringComparison.OrdinalIgnoreCase) &&
+		 Artist.Equals(track.Artist, StringComparison.OrdinalIgnoreCase));
+}

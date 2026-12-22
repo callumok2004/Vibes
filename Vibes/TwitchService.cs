@@ -48,6 +48,9 @@ public class TwitchService
 	public event Action<bool?>? LiveStatusChanged;
 
 	public bool IsConnected     { get; private set; }
+	public bool AuthFailed      { get; private set; }
+	public bool BotAuthFailed   { get; private set; }
+	public bool IsBotConnected  { get; private set; }
 
 	// null until the first successful check - treated as "not live" so nothing is
 	// shared before the answer is known.
@@ -62,6 +65,7 @@ public class TwitchService
 	// Main channel connection (read)
 	private ClientWebSocket?         _ws;
 	private CancellationTokenSource? _cts;
+	private TaskCompletionSource?    _welcome;
 
 	// Bot connection (send only)
 	private ClientWebSocket?         _botWs;
@@ -95,6 +99,7 @@ public class TwitchService
 		Credentials.Instance.TwitchAccessToken    = token;
 		Credentials.Instance.TwitchBroadcasterId = "";
 		Credentials.Save();
+		AuthFailed = false;
 		StatusChanged?.Invoke("Authorized");
 	}
 
@@ -104,6 +109,7 @@ public class TwitchService
 			"chat:read chat:edit");
 		Credentials.Instance.TwitchBotAccessToken = token;
 		Credentials.Save();
+		BotAuthFailed = false;
 		StatusChanged?.Invoke("Bot authorized");
 	}
 
@@ -173,25 +179,65 @@ public class TwitchService
 
 		// Connect main channel account (reads all chat)
 		_cts?.Cancel();
-		_ws?.Dispose();
 		_cts = new CancellationTokenSource();
-		_ws  = new ClientWebSocket();
+		var ct = _cts.Token;
+		IsConnected = false;
+		AuthFailed  = false;
 
 		StatusChanged?.Invoke("Connecting…");
-		await _ws.ConnectAsync(new Uri("wss://irc-ws.chat.twitch.tv:443"), _cts.Token);
-		await SendRawAsync(_ws, $"PASS oauth:{Credentials.Instance.TwitchAccessToken.Trim()}");
-		await SendRawAsync(_ws, $"NICK {_channel}");
-		await SendRawAsync(_ws, "CAP REQ :twitch.tv/membership twitch.tv/tags twitch.tv/commands");
-		await SendRawAsync(_ws, $"JOIN #{_channel}");
-		AppLogger.Instance.Information($"Twitch IRC connected as {_channel} in #{_channel}");
+		_ = LiveStatusLoopAsync(ct);
+		try {
+			await OpenAsync(ct);
+		}
+		catch (Exception ex) when (ex is not (OperationCanceledException or UnauthorizedAccessException)) {
+			AppLogger.Instance.Warning($"Twitch connect failed: {ex.Message}");
+			_ = ReconnectAsync(ct);
+		}
+	}
 
-		await ConnectBotAsync();
-		_ = FetchBroadcasterIdAsync();
+	private async Task OpenAsync(CancellationToken ct) {
+		var ws      = new ClientWebSocket();
+		var welcome = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+		_ws?.Dispose();
+		_ws      = ws;
+		_welcome = welcome;
+
+		await ws.ConnectAsync(new Uri("wss://irc-ws.chat.twitch.tv:443"), ct);
+		await SendRawAsync(ws, $"PASS oauth:{Credentials.Instance.TwitchAccessToken.Trim()}");
+		await SendRawAsync(ws, $"NICK {_channel}");
+		await SendRawAsync(ws, "CAP REQ :twitch.tv/membership twitch.tv/tags twitch.tv/commands");
+		await SendRawAsync(ws, $"JOIN #{_channel}");
+		_ = ReadLoopAsync(ws, welcome, ct);
+		await welcome.Task.WaitAsync(TimeSpan.FromSeconds(15), ct);
 
 		IsConnected = true;
+		AppLogger.Instance.Information($"Twitch IRC connected as {_channel} in #{_channel}");
 		StatusChanged?.Invoke("Connected");
-		_ = ReadLoopAsync(_cts.Token);
-		_ = LiveStatusLoopAsync(_cts.Token);
+		_ = FetchBroadcasterIdAsync();
+		_ = RefreshLiveStatusAsync();
+
+		try { await ConnectBotAsync(); }
+		catch (Exception ex) {
+			AppLogger.Instance.Error($"Twitch bot connect failed: {ex.Message}");
+		}
+	}
+
+	private async Task ReconnectAsync(CancellationToken ct) {
+		var delay = 3;
+		while (!ct.IsCancellationRequested) {
+			StatusChanged?.Invoke("Reconnecting…");
+			try {
+				await Task.Delay(TimeSpan.FromSeconds(delay), ct);
+				await OpenAsync(ct);
+				return;
+			}
+			catch (UnauthorizedAccessException) { return; }
+			catch (OperationCanceledException) when (ct.IsCancellationRequested) { return; }
+			catch (Exception ex) {
+				delay = Math.Min(delay * 2, 60);
+				AppLogger.Instance.Warning($"Twitch reconnect failed: {ex.Message} - trying again in {delay}s");
+			}
+		}
 	}
 
 	private async Task ConnectBotAsync() {
@@ -204,13 +250,20 @@ public class TwitchService
 		_botCts?.Cancel();
 		_botWs?.Dispose();
 		_botCts = new CancellationTokenSource();
-		_botWs  = new ClientWebSocket();
-		await _botWs.ConnectAsync(new Uri("wss://irc-ws.chat.twitch.tv:443"), _botCts.Token);
-		await SendRawAsync(_botWs, $"PASS oauth:{Credentials.Instance.TwitchBotAccessToken.Trim()}");
-		await SendRawAsync(_botWs, $"NICK {botNick}");
-		await SendRawAsync(_botWs, $"JOIN #{_channel}");
-		AppLogger.Instance.Information($"Twitch bot connected as {botNick}");
-		_ = BotPingLoopAsync(_botCts.Token);
+		IsBotConnected = false;
+		BotAuthFailed  = false;
+		await OpenBotAsync(botNick, _botCts.Token);
+	}
+
+	private async Task OpenBotAsync(string botNick, CancellationToken ct) {
+		var ws = new ClientWebSocket();
+		_botWs?.Dispose();
+		_botWs = ws;
+		await ws.ConnectAsync(new Uri("wss://irc-ws.chat.twitch.tv:443"), ct);
+		await SendRawAsync(ws, $"PASS oauth:{Credentials.Instance.TwitchBotAccessToken.Trim()}");
+		await SendRawAsync(ws, $"NICK {botNick}");
+		await SendRawAsync(ws, $"JOIN #{_channel}");
+		_ = BotPingLoopAsync(ws, botNick, ct);
 	}
 
 	public async Task ApplyBotToggleAsync() {
@@ -221,6 +274,7 @@ public class TwitchService
 			_botCts?.Cancel();
 			_botWs?.Dispose();
 			_botWs = null;
+			IsBotConnected = false;
 		}
 	}
 
@@ -250,7 +304,7 @@ public class TwitchService
 	// never starts sharing on a bad API call.
 	private async Task LiveStatusLoopAsync(CancellationToken ct) {
 		while (!ct.IsCancellationRequested) {
-			await RefreshLiveStatusAsync();
+			if (IsConnected) await RefreshLiveStatusAsync();
 			try { await Task.Delay(TimeSpan.FromSeconds(60), ct); }
 			catch (OperationCanceledException) { return; }
 		}
@@ -265,6 +319,10 @@ public class TwitchService
 			req.Headers.Authorization = new AuthenticationHeaderValue("Bearer", Credentials.Instance.TwitchAccessToken.Trim());
 			req.Headers.Add("Client-Id", ChannelClientId);
 			var resp = await _http.SendAsync(req);
+			if (resp.StatusCode == HttpStatusCode.Unauthorized) {
+				FailAuth();
+				return;
+			}
 			if (!resp.IsSuccessStatusCode) {
 				AppLogger.Instance.Warning($"Live status check failed: {resp.StatusCode}");
 				return;
@@ -530,14 +588,15 @@ public class TwitchService
 	public void Disconnect() {
 		_cts?.Cancel();
 		_botCts?.Cancel();
-		IsConnected = false;
+		IsConnected    = false;
+		IsBotConnected = false;
 		SetLiveStatus(null);
 		StatusChanged?.Invoke("Disconnected");
 	}
 
 	public async Task SendMessageAsync(string message) {
 		if (!IsConnected || string.IsNullOrEmpty(_channel)) return;
-		if (AppConfig.Instance.UseBotAccount && _botWs?.State == WebSocketState.Open)
+		if (AppConfig.Instance.UseBotAccount && IsBotConnected && _botWs?.State == WebSocketState.Open)
 			await SendRawAsync(_botWs, $"PRIVMSG #{_channel} :{message}");
 		else
 			await SendRawAsync(_ws!, $"PRIVMSG #{_channel} :{message}");
@@ -545,12 +604,12 @@ public class TwitchService
 
 	// -- IRC read loop ---------------------------------------------------------
 
-	private async Task ReadLoopAsync(CancellationToken ct) {
+	private async Task ReadLoopAsync(ClientWebSocket ws, TaskCompletionSource welcome, CancellationToken ct) {
 		var buffer   = new byte[16384];
 		var leftover = "";
 		try {
-			while (_ws?.State == WebSocketState.Open && !ct.IsCancellationRequested) {
-				var result = await _ws.ReceiveAsync(buffer, ct);
+			while (ws.State == WebSocketState.Open && !ct.IsCancellationRequested) {
+				var result = await ws.ReceiveAsync(buffer, ct);
 				if (result.MessageType == WebSocketMessageType.Close) break;
 
 				var text  = leftover + Encoding.UTF8.GetString(buffer, 0, result.Count);
@@ -565,62 +624,76 @@ public class TwitchService
 		}
 		catch (OperationCanceledException) { return; }
 		catch (Exception ex) {
+			if (ct.IsCancellationRequested) return;
 			AppLogger.Instance.Error($"Twitch read error: {ex.Message}");
 		}
 
-		IsConnected = false;
-		_botCts?.Cancel();
+		if (ct.IsCancellationRequested) return;
+		var wasConnected = welcome.Task.IsCompletedSuccessfully;
+		welcome.TrySetException(new WebSocketException("Twitch closed the connection"));
+		if (!wasConnected || ws != _ws) return;
 
-		if (ct.IsCancellationRequested) {
-			StatusChanged?.Invoke("Disconnected");
+		IsConnected    = false;
+		IsBotConnected = false;
+		_botCts?.Cancel();
+		if (AuthFailed) {
+			StatusChanged?.Invoke("Sign-in expired");
 			return;
 		}
-
-		AppLogger.Instance.Warning("Twitch IRC disconnected - reconnecting in 3s");
-		StatusChanged?.Invoke("Reconnecting…");
-
-		try {
-			await Task.Delay(3000, ct);
-			await ConnectAsync();
-		}
-		catch (OperationCanceledException) { }
-		catch (Exception ex) {
-			AppLogger.Instance.Error($"Reconnect failed: {ex.Message}");
-			StatusChanged?.Invoke("Disconnected");
-		}
+		AppLogger.Instance.Warning("Twitch IRC disconnected - reconnecting");
+		await ReconnectAsync(ct);
 	}
 
 	// Keep the bot connection alive with PING responses
-	private async Task BotPingLoopAsync(CancellationToken ct) {
+	private async Task BotPingLoopAsync(ClientWebSocket ws, string botNick, CancellationToken ct) {
 		var buffer = new byte[4096];
 		try {
-			while (_botWs?.State == WebSocketState.Open && !ct.IsCancellationRequested) {
-				var result = await _botWs.ReceiveAsync(buffer, ct);
+			while (ws.State == WebSocketState.Open && !ct.IsCancellationRequested) {
+				var result = await ws.ReceiveAsync(buffer, ct);
 				var text = Encoding.UTF8.GetString(buffer, 0, result.Count);
 				foreach (var raw in text.Split('\n')) {
 					var line = raw.TrimEnd('\r');
 					if (line.StartsWith("PING"))
-						await SendRawAsync(_botWs, "PONG :tmi.twitch.tv");
-					else if (line.Contains(" NOTICE "))
+						await SendRawAsync(ws, "PONG :tmi.twitch.tv");
+					else if (line.Contains(" 001 ")) {
+						IsBotConnected = true;
+						AppLogger.Instance.Information($"Twitch bot connected as {botNick}");
+						StatusChanged?.Invoke("Bot connected");
+					}
+					else if (line.Contains(" NOTICE ")) {
 						AppLogger.Instance.Warning($"Twitch bot NOTICE: {line}");
+						if (IsAuthFailure(line)) BotAuthFailed = true;
+					}
 				}
 			}
 		}
 		catch (OperationCanceledException) { return; }
 		catch (Exception ex) {
+			if (ct.IsCancellationRequested) return;
 			AppLogger.Instance.Warning($"Twitch bot connection error: {ex.Message}");
 		}
 
 		if (ct.IsCancellationRequested) return;
-
-		AppLogger.Instance.Warning("Twitch bot disconnected - reconnecting in 3s");
-		try {
-			await Task.Delay(3000, ct);
-			await ConnectBotAsync();
+		IsBotConnected = false;
+		StatusChanged?.Invoke("Bot disconnected");
+		if (BotAuthFailed) {
+			AppLogger.Instance.Error("Twitch bot sign-in expired - sign in again in Settings, Twitch");
+			return;
 		}
-		catch (OperationCanceledException) { }
-		catch (Exception ex) {
-			AppLogger.Instance.Error($"Bot reconnect failed: {ex.Message}");
+
+		AppLogger.Instance.Warning("Twitch bot disconnected - reconnecting");
+		var delay = 3;
+		while (!ct.IsCancellationRequested) {
+			try {
+				await Task.Delay(TimeSpan.FromSeconds(delay), ct);
+				await OpenBotAsync(botNick, ct);
+				return;
+			}
+			catch (OperationCanceledException) when (ct.IsCancellationRequested) { return; }
+			catch (Exception ex) {
+				delay = Math.Min(delay * 2, 60);
+				AppLogger.Instance.Warning($"Twitch bot reconnect failed: {ex.Message} - trying again in {delay}s");
+			}
 		}
 	}
 
@@ -647,6 +720,7 @@ public class TwitchService
 
 		if (rest.Contains(" 001 ")) {
 			AppLogger.Instance.Information("Twitch IRC authenticated (welcome received)");
+			_welcome?.TrySetResult();
 			return;
 		}
 
@@ -658,11 +732,13 @@ public class TwitchService
 			var msgId = tags.GetValueOrDefault("msg-id");
 			AppLogger.Instance.Warning(
 				$"Twitch NOTICE{(string.IsNullOrEmpty(msgId) ? "" : $" [{msgId}]")}: {text}");
+			if (IsAuthFailure(text)) FailAuth();
 			return;
 		}
 
 		if (rest.StartsWith("RECONNECT") || rest.Contains(" RECONNECT")) {
 			AppLogger.Instance.Warning("Twitch sent RECONNECT - server is asking us to reconnect");
+			_ws?.Abort();
 			return;
 		}
 	}
@@ -695,6 +771,19 @@ public class TwitchService
 		if (ws.State != WebSocketState.Open) return;
 		var bytes = Encoding.UTF8.GetBytes(line + "\r\n");
 		await ws.SendAsync(bytes, WebSocketMessageType.Text, true, CancellationToken.None);
+	}
+
+	private static bool IsAuthFailure(string notice) =>
+		notice.Contains("Login authentication failed", StringComparison.OrdinalIgnoreCase) ||
+		notice.Contains("Login unsuccessful", StringComparison.OrdinalIgnoreCase) ||
+		notice.Contains("Improperly formatted auth", StringComparison.OrdinalIgnoreCase);
+
+	private void FailAuth() {
+		_welcome?.TrySetException(new UnauthorizedAccessException("Twitch rejected the sign-in"));
+		if (AuthFailed) return;
+		AuthFailed = true;
+		AppLogger.Instance.Error("Twitch sign-in expired - sign in again in Settings, Twitch");
+		StatusChanged?.Invoke("Sign-in expired");
 	}
 
 	private static string ParseNick(string line) {

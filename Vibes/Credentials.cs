@@ -25,8 +25,7 @@ public class Credentials
 	public string SpotifyDeviceId { get; set; } = "";
 	public DateTime SpotifyTokenExpiry { get; set; }
 
-	static readonly string CredPath = System.IO.Path.Combine(
-		Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "Vibes", "credentials.json");
+	static readonly string CredPath = AppPaths.File("credentials.json");
 
 	public static void Load() {
 		if (!System.IO.File.Exists(CredPath)) return;
@@ -38,8 +37,10 @@ public class Credentials
 		}
 	}
 
+	static readonly Lock _saveLock = new();
+
 	public static void Save() {
-		System.IO.Directory.CreateDirectory(System.IO.Path.GetDirectoryName(CredPath)!);
-		System.IO.File.WriteAllText(CredPath, JsonSerializer.Serialize(Instance, new JsonSerializerOptions { WriteIndented = true }));
+		lock (_saveLock)
+			AppPaths.WriteAtomic(CredPath, JsonSerializer.Serialize(Instance, new JsonSerializerOptions { WriteIndented = true }));
 	}
 }

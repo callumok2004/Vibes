@@ -67,9 +67,7 @@ public class RequestStats
 		Save();
 	}
 
-	static readonly string ConfigDir = Path.Combine(
-		Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "Vibes");
-	static readonly string StatsPath = Path.Combine(ConfigDir, "stats.json");
+	static readonly string StatsPath = AppPaths.File("stats.json");
 	static readonly JsonSerializerOptions JsonOpts = new() { WriteIndented = true };
 
 	public static void Load() {
@@ -83,8 +81,7 @@ public class RequestStats
 
 	public static void Save() {
 		try {
-			Directory.CreateDirectory(ConfigDir);
-			File.WriteAllText(StatsPath, JsonSerializer.Serialize(Instance, JsonOpts));
+			AppPaths.WriteAtomic(StatsPath, JsonSerializer.Serialize(Instance, JsonOpts));
 		}
 		catch (Exception ex) {
 			AppLogger.Instance.Warning($"Failed to save stats: {ex.Message}");

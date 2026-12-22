@@ -6,9 +6,9 @@
       "type": "coreclr",
       "request": "launch",
       "preLaunchTask": "Vibes",
-      "program": "${workspaceFolder}/Vibes/bin/Debug/net11.0-windows/Vibes.dll",
+      "program": "${workspaceFolder}/Vibes/bin/Debug/net11.0/Vibes.dll",
       "args": [],
-      "cwd": "${workspaceFolder}/Vibes/bin/Debug/net11.0-windows",
+      "cwd": "${workspaceFolder}/Vibes/bin/Debug/net11.0",
       "stopAtEntry": false,
       "console": "externalTerminal"
     }

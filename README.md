@@ -62,5 +62,5 @@ Output: `publish/Vibes.exe`
 
 ## Requirements
 
-- Windows 10/11
+- Windows 10/11 or Linux (x64)
 - Spotify Premium (required for queue control)

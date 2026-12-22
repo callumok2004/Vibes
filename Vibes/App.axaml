@@ -1,0 +1,30 @@
+<Application
+	x:Class="Vibes.App"
+	xmlns="https://github.com/avaloniaui"
+	xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+	Name="Vibes"
+	RequestedThemeVariant="Dark">
+	<Application.Resources>
+		<Color x:Key="ThemeAccentColor">#9146FF</Color>
+		<SolidColorBrush x:Key="ThemeBackgroundBrush" Color="#18181B" />
+		<SolidColorBrush x:Key="ThemeForegroundBrush" Color="#EFEFF1" />
+		<SolidColorBrush x:Key="ThemeBorderLowBrush" Color="#2D2D35" />
+		<SolidColorBrush x:Key="ThemeBorderMidBrush" Color="#2D2D35" />
+		<SolidColorBrush x:Key="ThemeBorderHighBrush" Color="#4A4A57" />
+		<SolidColorBrush x:Key="ThemeControlLowBrush" Color="#222227" />
+		<SolidColorBrush x:Key="ThemeControlMidBrush" Color="#26262C" />
+		<SolidColorBrush x:Key="ThemeControlMidHighBrush" Color="#3A3A44" />
+		<SolidColorBrush x:Key="ThemeControlHighBrush" Color="#4A4A57" />
+		<SolidColorBrush x:Key="ThemeControlHighlightLowBrush" Color="#26262C" />
+		<SolidColorBrush x:Key="ThemeControlHighlightMidBrush" Color="#33333D" />
+		<SolidColorBrush x:Key="ThemeAccentBrush" Color="#7C3AED" />
+		<SolidColorBrush x:Key="ThemeAccentBrush2" Color="#8B4DF5" />
+		<SolidColorBrush x:Key="ThemeAccentBrush3" Color="#4B2D8F" />
+		<SolidColorBrush x:Key="ThemeAccentBrush4" Color="#34284D" />
+		<x:Double x:Key="FontSizeNormal">13</x:Double>
+	</Application.Resources>
+	<Application.Styles>
+		<SimpleTheme />
+		<StyleInclude Source="avares://Vibes/UI/Styles.axaml" />
+	</Application.Styles>
+</Application>

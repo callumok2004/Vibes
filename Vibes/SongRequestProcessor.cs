@@ -5,6 +5,7 @@ public class SongRequestProcessor
 	public static SongRequestProcessor Instance { get; } = new();
 
 	public bool SrEnabled { get; private set; } = true;
+	public event Action? SrEnabledChanged;
 
 	private DateTime _lastGlobalSr = DateTime.MinValue;
 	private readonly Dictionary<string, DateTime> _lastUserSr = new(StringComparer.OrdinalIgnoreCase);
@@ -160,8 +161,7 @@ public class SongRequestProcessor
 			case CommandType.BanSong: {
 				var track = SpotifyService.Instance.CurrentTrack;
 				if (track == null) return;
-				if (!cfg.BlockedSongs.Contains(track.Title, StringComparer.OrdinalIgnoreCase))
-					cfg.BlockedSongs.Add(track.Title);
+				cfg.BlockSong(track);
 				AppConfig.Save();
 				await SpotifyService.Instance.SkipAsync();
 				await ReplyAsync($"Banned and skipped: {track.Artist} - {track.Title}");
@@ -169,6 +169,7 @@ public class SongRequestProcessor
 			}
 			case CommandType.ToggleSr: {
 				SrEnabled = !SrEnabled;
+				SrEnabledChanged?.Invoke();
 				await ReplyAsync(Format(cfg.BotRespToggleSr, state: SrEnabled ? "enabled" : "disabled"));
 				break;
 			}
@@ -325,7 +326,7 @@ public class SongRequestProcessor
 
 		// Blocked artist / song
 		if (cfg.BlockedArtists.Any(a => track.Artist.Contains(a, StringComparison.OrdinalIgnoreCase)) ||
-		    cfg.BlockedSongs.Any(s => track.Title.Contains(s, StringComparison.OrdinalIgnoreCase))) {
+		    cfg.IsSongBlocked(track)) {
 			await ReplyAsync(Format(cfg.BotRespBlacklist, user: user));
 			await Refund(RefundCondition.SongBlocked);
 			return;
@@ -434,7 +435,7 @@ public class SongRequestProcessor
 	// IsSpotifyLink separates "not a link, search for it" from "a Spotify link that
 	// isn't a track" - the latter must be rejected, since searching for an album URL
 	// returns an arbitrary track.
-	private static (bool IsSpotifyLink, string? TrackId) ParseSpotifyLink(string query) {
+	public static (bool IsSpotifyLink, string? TrackId) ParseSpotifyLink(string query) {
 		var q = query.Trim();
 
 		if (q.StartsWith("spotify:", StringComparison.OrdinalIgnoreCase)) {

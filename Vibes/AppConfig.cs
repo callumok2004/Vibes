@@ -103,6 +103,7 @@ public class AppConfig
 	// -- BLOCKLISTS ------------------------------------------------------------
 	public List<string> BlockedArtists { get; set; } = [];
 	public List<string> BlockedSongs { get; set; } = [];
+	public List<BlockedTrack> BlockedTracks { get; set; } = [];
 	public List<string> BlockedUsers { get; set; } = [];
 
 	// -- CLOUDFLARE QUEUE PAGE -------------------------------------------------
@@ -121,32 +122,51 @@ public class AppConfig
 	public bool MinimizeToTray { get; set; } = true;
 	public bool TrackStats { get; set; } = true;
 	public int UpdateCheckHours { get; set; } = 1;
+	public string LastSeenChangelog { get; set; } = "";
+
+	public static bool IsFirstRun { get; private set; }
+
+	public bool IsSongBlocked(SpotifyTrackInfo track) =>
+		BlockedTracks.Any(b => b.Matches(track)) ||
+		BlockedSongs.Any(s => track.Title.Contains(s, StringComparison.OrdinalIgnoreCase));
+
+	public void BlockSong(SpotifyTrackInfo track) {
+		if (BlockedTracks.Any(b => b.Matches(track))) return;
+		BlockedTracks.Add(new BlockedTrack { TrackId = track.TrackId, Title = track.Title, Artist = track.Artist });
+	}
 
 	// -------------------------------------------------------------------------
 
-	static readonly string ConfigDir = Path.Combine(
-		Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "Vibes");
-	static readonly string ConfigPath = Path.Combine(ConfigDir, "config.json");
+	static readonly string ConfigPath = AppPaths.File("config.json");
 
 	public static void Load() {
-		if (!File.Exists(ConfigPath)) return;
+		IsFirstRun = !File.Exists(ConfigPath);
+		if (IsFirstRun) return;
 		try {
 			var loaded = JsonSerializer.Deserialize<AppConfig>(File.ReadAllText(ConfigPath), JsonOpts);
 			if (loaded == null) return;
-			// Ensure commands list is always populated with defaults for any missing command types
 			if (loaded.Commands.Count == 0)
 				loaded.Commands = TwitchCommand.Defaults();
+			else
+				foreach (var cmd in TwitchCommand.Defaults().Where(d => loaded.Commands.All(c => c.CommandType != d.CommandType))) {
+					cmd.IsEnabled = false;
+					loaded.Commands.Add(cmd);
+				}
 			Instance = loaded;
 		}
-		catch {
+		catch (Exception ex) {
+			try { File.Copy(ConfigPath, AppPaths.File("config.broken.json"), overwrite: true); } catch { }
+			AppLogger.Instance.Error($"Settings could not be read, using defaults: {ex.Message}");
 			Instance = new();
 		}
 	}
 
 	public static void Save() {
-		Directory.CreateDirectory(ConfigDir);
-		File.WriteAllText(ConfigPath, JsonSerializer.Serialize(Instance, JsonOpts));
+		lock (_saveLock)
+			AppPaths.WriteAtomic(ConfigPath, JsonSerializer.Serialize(Instance, JsonOpts));
 	}
+
+	static readonly Lock _saveLock = new();
 
 	static readonly JsonSerializerOptions JsonOpts = new() { WriteIndented = true };
 }

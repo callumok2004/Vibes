@@ -17,7 +17,19 @@ permissions:
 
 jobs:
   build:
-    runs-on: windows-latest
+    strategy:
+      matrix:
+        include:
+          - os: windows-latest
+            rid: win-x64
+            asset: Vibes.exe
+          - os: ubuntu-latest
+            rid: linux-x64
+            asset: Vibes-linux-x64.tar.gz
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
 
     steps:
       - name: Checkout
@@ -28,26 +40,50 @@ jobs:
         with:
           dotnet-version: '11.x'
 
-      - name: Set version
-        run: echo "VERSION=$('${{ env.RELEASE_TAG }}'.TrimStart('v'))" >> $env:GITHUB_ENV
-
       - name: Publish
         run: >
           dotnet publish Vibes/Vibes.csproj
           -c Release
-          -r win-x64
+          -r ${{ matrix.rid }}
           --self-contained true
           -p:PublishSingleFile=true
           -p:IncludeAllContentForSelfExtract=true
           -p:EnableCompressionInSingleFile=true
           -p:DebugType=none
-          -p:Version=${{ env.VERSION }}
+          -p:Version="${RELEASE_TAG#v}"
           -o publish
+
+      - name: Package
+        if: matrix.rid == 'linux-x64'
+        run: |
+          chmod +x publish/Vibes
+          tar -czf publish/${{ matrix.asset }} -C publish Vibes
+
+      - name: Upload
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.rid }}
+          path: publish/${{ matrix.asset }}
+          if-no-files-found: error
+
+  release:
+    needs: build
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Download builds
+        uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
 
       - name: Create Release
         uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ env.RELEASE_TAG }}
           name: ${{ env.RELEASE_TAG }}
-          files: publish/Vibes.exe
+          files: |
+            dist/Vibes.exe
+            dist/Vibes-linux-x64.tar.gz
+          fail_on_unmatched_files: true
           generate_release_notes: true

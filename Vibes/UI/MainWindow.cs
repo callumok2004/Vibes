@@ -103,15 +103,17 @@ public class MainWindow : Window
 		if (OperatingSystem.IsMacOS()) return bar;
 
 		Button Caption(string label, string icon, Action click, WindowDecorationsElementRole? role = null) {
-			var b = Ui.Button(Ui.Icon(icon, 10, 1.1), click, "caption").Named(label);
+			var path = Ui.Icon(icon, 10, 1.1);
+			path.Stretch = Stretch.None;
+			var b = Ui.Button(path, click, "caption").Named(label);
 			if (role is { } r) WindowDecorationProperties.SetElementRole(b, r);
 			return b;
 		}
-		var toTray = Caption("Hide to tray", "M0,0L5,5L10,0", HideToTray);
+		var toTray = Caption("Hide to tray", "M0,2.5L5,7.5L10,2.5", HideToTray);
 		ToolTip.SetTip(toTray, "Hide to tray");
 		var close = Caption("Close", "M0,0L10,10M10,0L0,10", Close, WindowDecorationsElementRole.CloseButton).Class("close");
 		bar.Children.Add(Ui.Row(0, toTray,
-			Caption("Minimise", "M0,0H10", () => WindowState = WindowState.Minimized, WindowDecorationsElementRole.MinimizeButton),
+			Caption("Minimise", "M0,5H10", () => WindowState = WindowState.Minimized, WindowDecorationsElementRole.MinimizeButton),
 			Caption("Maximise", "M0,0H10V10H0Z", () => WindowState = WindowState == WindowState.Maximized ? WindowState.Normal : WindowState.Maximized,
 				WindowDecorationsElementRole.MaximizeButton),
 			close).Col(1));

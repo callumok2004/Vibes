@@ -115,7 +115,7 @@ public class SpotifyService
 		var resp = await _http.PostAsync("https://accounts.spotify.com/api/token", body);
 		resp.EnsureSuccessStatusCode();
 
-		var json = JsonSerializer.Deserialize<JsonElement>(await resp.Content.ReadAsStringAsync());
+		var json = JsonElement.Parse(await resp.Content.ReadAsStringAsync());
 		Credentials.Instance.SpotifyAccessToken  = json.GetProperty("access_token").GetString()  ?? "";
 		Credentials.Instance.SpotifyRefreshToken = json.GetProperty("refresh_token").GetString() ?? "";
 		Credentials.Instance.SpotifyTokenExpiry  = DateTime.UtcNow.AddSeconds(
@@ -139,7 +139,7 @@ public class SpotifyService
 			return;
 		}
 
-		var json = JsonSerializer.Deserialize<JsonElement>(await resp.Content.ReadAsStringAsync());
+		var json = JsonElement.Parse(await resp.Content.ReadAsStringAsync());
 		Credentials.Instance.SpotifyAccessToken = json.GetProperty("access_token").GetString() ?? "";
 		Credentials.Instance.SpotifyTokenExpiry = DateTime.UtcNow.AddSeconds(
 			json.GetProperty("expires_in").GetInt32() - 60);
@@ -190,7 +190,7 @@ public class SpotifyService
 				return;
 			}
 
-			var json = JsonSerializer.Deserialize<JsonElement>(await resp.Content.ReadAsStringAsync());
+			var json = JsonElement.Parse(await resp.Content.ReadAsStringAsync());
 			if (!json.TryGetProperty("item", out var item) || item.ValueKind == JsonValueKind.Null)
 				return;
 
@@ -243,7 +243,7 @@ public class SpotifyService
 				return null;
 			}
 
-			var json    = JsonSerializer.Deserialize<JsonElement>(await resp.Content.ReadAsStringAsync());
+			var json    = JsonElement.Parse(await resp.Content.ReadAsStringAsync());
 			var artists = json.GetProperty("artists").EnumerateArray()
 				.Select(a => a.GetProperty("name").GetString() ?? "").Where(n => n.Length > 0);
 			var images  = json.GetProperty("album").GetProperty("images");
@@ -276,7 +276,7 @@ public class SpotifyService
 				return null;
 			}
 
-			var json = JsonSerializer.Deserialize<JsonElement>(await resp.Content.ReadAsStringAsync());
+			var json = JsonElement.Parse(await resp.Content.ReadAsStringAsync());
 			if (!json.TryGetProperty("tracks", out var tracks)) return null;
 			if (!tracks.TryGetProperty("items", out var items) || items.GetArrayLength() == 0) return null;
 
@@ -405,7 +405,7 @@ public class SpotifyService
 			return null;
 		}
 
-		var json = JsonSerializer.Deserialize<JsonElement>(await resp.Content.ReadAsStringAsync());
+		var json = JsonElement.Parse(await resp.Content.ReadAsStringAsync());
 		if (!json.TryGetProperty("queue", out var queueArr)) return [];
 
 		var result = new List<SpotifyTrackInfo>();

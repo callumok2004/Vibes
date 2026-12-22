@@ -1,5 +1,3 @@
-using System.Text.Json;
-
 namespace Vibes;
 
 public class AppConfig
@@ -143,7 +141,7 @@ public class AppConfig
 		IsFirstRun = !File.Exists(ConfigPath);
 		if (IsFirstRun) return;
 		try {
-			var loaded = JsonSerializer.Deserialize<AppConfig>(File.ReadAllText(ConfigPath), JsonOpts);
+			var loaded = AppPaths.ReadJson(ConfigPath, AppJson.Default.AppConfig);
 			if (loaded == null) return;
 			if (loaded.Commands.Count == 0)
 				loaded.Commands = TwitchCommand.Defaults();
@@ -163,10 +161,8 @@ public class AppConfig
 
 	public static void Save() {
 		lock (_saveLock)
-			AppPaths.WriteAtomic(ConfigPath, JsonSerializer.Serialize(Instance, JsonOpts));
+			AppPaths.WriteJson(ConfigPath, Instance, AppJson.Default.AppConfig);
 	}
 
 	static readonly Lock _saveLock = new();
-
-	static readonly JsonSerializerOptions JsonOpts = new() { WriteIndented = true };
 }

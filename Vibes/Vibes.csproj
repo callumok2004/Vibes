@@ -9,6 +9,9 @@
     <InformationalVersion>$(Version)</InformationalVersion>
     <ApplicationIcon>icon.ico</ApplicationIcon>
     <AvaloniaUseCompiledBindingsByDefault>true</AvaloniaUseCompiledBindingsByDefault>
+    <PublishAot>true</PublishAot>
+    <InvariantGlobalization>true</InvariantGlobalization>
+    <EmbedNatives Condition="'$(_IsPublishing)' == 'true' and $(RuntimeIdentifier.StartsWith('win'))">true</EmbedNatives>
   </PropertyGroup>
 
   <ItemGroup>
@@ -20,5 +23,28 @@
   <ItemGroup>
     <AvaloniaResource Include="icon.ico" />
   </ItemGroup>
+
+  <Target Name="EmbedNativeLibs" Condition="'$(EmbedNatives)' == 'true'" DependsOnTargets="ResolvePackageAssets" BeforeTargets="AssignTargetPaths">
+    <PropertyGroup>
+      <NativesDir>$(IntermediateOutputPath)natives\</NativesDir>
+      <NativesZip>$(IntermediateOutputPath)natives.zip</NativesZip>
+    </PropertyGroup>
+    <ItemGroup>
+      <NativeLib Include="@(NativeCopyLocalItems)" Condition="'%(Extension)' == '.dll'" />
+    </ItemGroup>
+    <RemoveDir Directories="$(NativesDir)" />
+    <Copy SourceFiles="@(NativeLib)" DestinationFolder="$(NativesDir)" />
+    <ZipDirectory SourceDirectory="$(NativesDir)" DestinationFile="$(NativesZip)" Overwrite="true" />
+    <ItemGroup>
+      <EmbeddedResource Include="$(NativesZip)" LogicalName="natives.zip" />
+    </ItemGroup>
+  </Target>
+
+  <Target Name="TrimPublishOutput" AfterTargets="ComputeResolvedFilesToPublishList">
+    <ItemGroup>
+      <ResolvedFileToPublish Remove="@(ResolvedFileToPublish)" Condition="'%(Extension)' == '.pdb' or '%(Extension)' == '.dbg'" />
+      <ResolvedFileToPublish Remove="@(NativeLib)" />
+    </ItemGroup>
+  </Target>
 
 </Project>

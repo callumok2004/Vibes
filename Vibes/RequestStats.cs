@@ -1,5 +1,3 @@
-using System.Text.Json;
-
 namespace Vibes;
 
 public class SongStat
@@ -68,12 +66,11 @@ public class RequestStats
 	}
 
 	static readonly string StatsPath = AppPaths.File("stats.json");
-	static readonly JsonSerializerOptions JsonOpts = new() { WriteIndented = true };
 
 	public static void Load() {
 		if (!File.Exists(StatsPath)) return;
 		try {
-			var loaded = JsonSerializer.Deserialize<RequestStats>(File.ReadAllText(StatsPath), JsonOpts);
+			var loaded = AppPaths.ReadJson(StatsPath, AppJson.Default.RequestStats);
 			if (loaded != null) Instance = loaded;
 		}
 		catch { Instance = new(); }
@@ -81,7 +78,7 @@ public class RequestStats
 
 	public static void Save() {
 		try {
-			AppPaths.WriteAtomic(StatsPath, JsonSerializer.Serialize(Instance, JsonOpts));
+			AppPaths.WriteJson(StatsPath, Instance, AppJson.Default.RequestStats);
 		}
 		catch (Exception ex) {
 			AppLogger.Instance.Warning($"Failed to save stats: {ex.Message}");

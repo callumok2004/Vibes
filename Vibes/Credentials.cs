@@ -1,5 +1,3 @@
-using System.Text.Json;
-
 namespace Vibes;
 
 public class Credentials
@@ -30,7 +28,7 @@ public class Credentials
 	public static void Load() {
 		if (!System.IO.File.Exists(CredPath)) return;
 		try {
-			Instance = JsonSerializer.Deserialize<Credentials>(System.IO.File.ReadAllText(CredPath)) ?? new();
+			Instance = AppPaths.ReadJson(CredPath, AppJson.Default.Credentials) ?? new();
 		}
 		catch {
 			Instance = new();
@@ -41,6 +39,6 @@ public class Credentials
 
 	public static void Save() {
 		lock (_saveLock)
-			AppPaths.WriteAtomic(CredPath, JsonSerializer.Serialize(Instance, new JsonSerializerOptions { WriteIndented = true }));
+			AppPaths.WriteJson(CredPath, Instance, AppJson.Default.Credentials);
 	}
 }

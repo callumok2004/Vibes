@@ -221,8 +221,10 @@ public class MainWindow : Window
 			Children = { _updateToastText, hint },
 		};
 		open.PointerReleased += (_, _) => OpenRelease();
-		var dismiss = Ui.Button("✕", () => { _updateToastDismissed = true; RefreshUpdateNotice(); }, "link").Named("Dismiss");
-		dismiss.Foreground = Ui.Idle;
+		var cross = Ui.Icon("M0,0L10,10M10,0L0,10", 8, 1.2);
+		cross.Stroke = Ui.Idle;
+		var dismiss = Ui.Button(cross, () => { _updateToastDismissed = true; RefreshUpdateNotice(); }, "link").Named("Dismiss");
+		dismiss.Padding = new Thickness(4);
 		dismiss.VerticalAlignment = VerticalAlignment.Top;
 		dismiss.Margin = new Thickness(6, 0, 0, 0);
 		return new Border {

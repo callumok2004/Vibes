@@ -2,6 +2,7 @@ using System.Net.Http;
 using System.Net.Http.Headers;
 using System.Text;
 using System.Text.Json;
+using System.Text.Json.Nodes;
 
 namespace Vibes;
 
@@ -54,16 +55,16 @@ public class CloudflareService
 				return ns.GetProperty("id").GetString()!;
 		}
 		var created = await PostAsync($"{ApiBase}/accounts/{accountId}/storage/kv/namespaces", apiToken,
-			new { title });
+			new JsonObject { ["title"] = title });
 		return created.GetProperty("result").GetProperty("id").GetString()!;
 	}
 
 	private async Task UploadWorkerAsync(string accountId, string apiToken, string workerName, string kvId) {
-		var metadata = JsonSerializer.Serialize(new {
-			main_module = "worker.js",
-			bindings    = new[] { new { type = "kv_namespace", name = "QUEUE_KV", namespace_id = kvId } },
-			compatibility_date = "2024-01-01",
-		});
+		var metadata = new JsonObject {
+			["main_module"] = "worker.js",
+			["bindings"]    = new JsonArray(new JsonObject { ["type"] = "kv_namespace", ["name"] = "QUEUE_KV", ["namespace_id"] = kvId }),
+			["compatibility_date"] = "2024-01-01",
+		}.ToJsonString();
 
 		using var form = new MultipartFormDataContent();
 		var metaContent = new StringContent(metadata, Encoding.UTF8, "application/json");
@@ -80,7 +81,7 @@ public class CloudflareService
 		req.Content = form;
 
 		var resp = await _http.SendAsync(req);
-		var json = JsonSerializer.Deserialize<JsonElement>(await resp.Content.ReadAsStringAsync());
+		var json = JsonElement.Parse(await resp.Content.ReadAsStringAsync());
 		if (!json.GetProperty("success").GetBoolean())
 			throw new Exception($"Worker upload failed: {json}");
 	}
@@ -132,26 +133,24 @@ public class CloudflareService
 
 		var stats = AppConfig.Instance.TrackStats ? BuildStatsPayload() : null;
 
-		var payload = new {
-			nowPlaying = track == null ? null : new {
-				title     = track.Title,
-				artist    = track.Artist,
-				albumArt  = track.AlbumArt,
-				trackId   = track.TrackId,
-				requester,
+		var json = new JsonObject {
+			["nowPlaying"] = track == null ? null : new JsonObject {
+				["title"]     = track.Title,
+				["artist"]    = track.Artist,
+				["albumArt"]  = track.AlbumArt,
+				["trackId"]   = track.TrackId,
+				["requester"] = requester,
 			},
-			queue = pending.Select((r, i) => new {
-				pos       = i + 1,
-				title     = r.Title,
-				artist    = r.Artist,
-				albumArt  = r.AlbumCover,
-				trackId   = r.TrackId,
-				requester = r.Requester,
-			}).ToArray(),
-			stats,
-		};
-
-		var json = JsonSerializer.Serialize(payload);
+			["queue"] = new JsonArray([.. pending.Select((r, i) => new JsonObject {
+				["pos"]       = i + 1,
+				["title"]     = r.Title,
+				["artist"]    = r.Artist,
+				["albumArt"]  = r.AlbumCover,
+				["trackId"]   = r.TrackId,
+				["requester"] = r.Requester,
+			})]),
+			["stats"] = stats,
+		}.ToJsonString();
 		if (json == _lastPushedPayload) return;
 		_lastPushedPayload = json;
 		using var req = new HttpRequestMessage(HttpMethod.Post, $"{workerUrl}/update");
@@ -163,18 +162,19 @@ public class CloudflareService
 			AppLogger.Instance.Warning($"Queue push failed: {resp.StatusCode}");
 	}
 
-	private static object BuildStatsPayload() {
+	private static JsonObject BuildStatsPayload() {
 		var s = RequestStats.Instance;
-		return new {
-			total = s.TotalRequests,
-			topSongs = s.TopSongs(5).Select(x => new {
-				title = x.Title, artist = x.Artist, count = x.Count, trackId = x.TrackId,
-			}).ToArray(),
-			topRequesters = s.TopRequesters(5).Select(x => new {
-				name = x.Name, count = x.Count,
-			}).ToArray(),
+		return new JsonObject {
+			["total"] = s.TotalRequests,
+			["topSongs"] = new JsonArray([.. s.TopSongs(5).Select(x => new JsonObject {
+				["title"] = x.Title, ["artist"] = x.Artist, ["count"] = x.Count, ["trackId"] = x.TrackId,
+			})]),
+			["topRequesters"] = new JsonArray([.. s.TopRequesters(5).Select(x => new JsonObject {
+				["name"] = x.Name, ["count"] = x.Count,
+			})]),
 		};
 	}
+
 
 	// -- Analytics -------------------------------------------------------------
 
@@ -193,7 +193,7 @@ public class CloudflareService
 		req.Headers.Authorization = new AuthenticationHeaderValue("Bearer", apiToken);
 		req.Content = new StringContent(query, Encoding.UTF8, "application/json");
 		var resp = await _http.SendAsync(req);
-		var json = JsonSerializer.Deserialize<JsonElement>(await resp.Content.ReadAsStringAsync());
+		var json = JsonElement.Parse(await resp.Content.ReadAsStringAsync());
 
 		try {
 			var invocations = json
@@ -214,7 +214,7 @@ public class CloudflareService
 		using var req = new HttpRequestMessage(HttpMethod.Get, url);
 		req.Headers.Authorization = new AuthenticationHeaderValue("Bearer", apiToken);
 		var resp = await _http.SendAsync(req);
-		return JsonSerializer.Deserialize<JsonElement>(await resp.Content.ReadAsStringAsync());
+		return JsonElement.Parse(await resp.Content.ReadAsStringAsync());
 	}
 
 	private static async Task SetKvValueAsync(string accountId, string apiToken, string kvId, string key, string value) {
@@ -225,12 +225,12 @@ public class CloudflareService
 		await _http.SendAsync(req);
 	}
 
-	private async Task<JsonElement> PostAsync(string url, string apiToken, object body) {
+	private async Task<JsonElement> PostAsync(string url, string apiToken, JsonObject body) {
 		using var req = new HttpRequestMessage(HttpMethod.Post, url);
 		req.Headers.Authorization = new AuthenticationHeaderValue("Bearer", apiToken);
-		req.Content = new StringContent(JsonSerializer.Serialize(body), Encoding.UTF8, "application/json");
+		req.Content = new StringContent(body.ToJsonString(), Encoding.UTF8, "application/json");
 		var resp = await _http.SendAsync(req);
-		return JsonSerializer.Deserialize<JsonElement>(await resp.Content.ReadAsStringAsync());
+		return JsonElement.Parse(await resp.Content.ReadAsStringAsync());
 	}
 
 	// -- Worker script ---------------------------------------------------------

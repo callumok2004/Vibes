@@ -4,6 +4,7 @@ using System.Net.Http.Headers;
 using System.Net.WebSockets;
 using System.Text;
 using System.Text.Json;
+using System.Text.Json.Nodes;
 
 namespace Vibes;
 
@@ -288,7 +289,7 @@ public class TwitchService
 			req.Headers.Add("Client-Id", ChannelClientId);
 			var resp = await _http.SendAsync(req);
 			if (!resp.IsSuccessStatusCode) return;
-			var json = JsonSerializer.Deserialize<JsonElement>(await resp.Content.ReadAsStringAsync());
+			var json = JsonElement.Parse(await resp.Content.ReadAsStringAsync());
 			var id   = json.GetProperty("data")[0].GetProperty("id").GetString() ?? "";
 			Credentials.Instance.TwitchBroadcasterId = id;
 			Credentials.Save();
@@ -327,7 +328,7 @@ public class TwitchService
 				AppLogger.Instance.Warning($"Live status check failed: {resp.StatusCode}");
 				return;
 			}
-			var json = JsonSerializer.Deserialize<JsonElement>(await resp.Content.ReadAsStringAsync());
+			var json = JsonElement.Parse(await resp.Content.ReadAsStringAsync());
 			SetLiveStatus(json.GetProperty("data").GetArrayLength() > 0);
 		}
 		catch (Exception ex) {
@@ -376,7 +377,7 @@ public class TwitchService
 				return false;
 			}
 
-			var json     = JsonSerializer.Deserialize<JsonElement>(await resp.Content.ReadAsStringAsync());
+			var json     = JsonElement.Parse(await resp.Content.ReadAsStringAsync());
 			var follows  = json.TryGetProperty("data", out var data) && data.GetArrayLength() > 0;
 			_followerCache[userId] = (follows, DateTime.Now);
 			return follows;
@@ -412,7 +413,7 @@ public class TwitchService
 				AppLogger.Instance.Warning($"Fetch redemptions failed: {(int)resp.StatusCode} {resp.StatusCode}");
 				return null;
 			}
-			var json = JsonSerializer.Deserialize<JsonElement>(await resp.Content.ReadAsStringAsync());
+			var json = JsonElement.Parse(await resp.Content.ReadAsStringAsync());
 			if (!json.TryGetProperty("data", out var data)) return null;
 
 			string? newestForUser = null;
@@ -496,7 +497,7 @@ public class TwitchService
 			AppLogger.Instance.Warning($"Fetch rewards failed: {(int)resp.StatusCode} {resp.StatusCode}");
 			return result;
 		}
-		var json = JsonSerializer.Deserialize<JsonElement>(await resp.Content.ReadAsStringAsync());
+		var json = JsonElement.Parse(await resp.Content.ReadAsStringAsync());
 		if (json.TryGetProperty("data", out var data))
 			foreach (var e in data.EnumerateArray())
 				result.Add(ParseReward(e));
@@ -515,14 +516,14 @@ public class TwitchService
 				return RewardResult.Ok(existing, $"A reward named \"{title}\" already exists - using it.");
 
 			using var req = RewardRequest(HttpMethod.Post, $"?broadcaster_id={broadcasterId}");
-			var payload = new {
-				title,
-				cost,
-				prompt,
-				is_user_input_required = requireInput,
-				is_enabled = true,
+			var payload = new JsonObject {
+				["title"]  = title,
+				["cost"]   = cost,
+				["prompt"] = prompt,
+				["is_user_input_required"] = requireInput,
+				["is_enabled"] = true,
 			};
-			req.Content = new StringContent(JsonSerializer.Serialize(payload), Encoding.UTF8, "application/json");
+			req.Content = new StringContent(payload.ToJsonString(), Encoding.UTF8, "application/json");
 			var resp = await _http.SendAsync(req);
 			var body = await resp.Content.ReadAsStringAsync();
 			if (!resp.IsSuccessStatusCode) {
@@ -532,7 +533,7 @@ public class TwitchService
 				AppLogger.Instance.Warning($"Create reward failed: {(int)resp.StatusCode} - {body}");
 				return RewardResult.Fail(msg);
 			}
-			var json   = JsonSerializer.Deserialize<JsonElement>(body);
+			var json   = JsonElement.Parse(body);
 			var reward = ParseReward(json.GetProperty("data")[0]);
 			AppLogger.Instance.Information($"Created channel point reward \"{reward.Title}\" ({reward.Id})");
 			return RewardResult.Ok(reward, $"Created reward \"{reward.Title}\".");
@@ -549,13 +550,13 @@ public class TwitchService
 			var broadcasterId = BroadcasterIdOrThrow();
 
 			using var req = RewardRequest(HttpMethod.Patch, $"?broadcaster_id={broadcasterId}&id={rewardId}");
-			var payload = new {
-				title,
-				cost,
-				prompt,
-				is_user_input_required = requireInput,
+			var payload = new JsonObject {
+				["title"]  = title,
+				["cost"]   = cost,
+				["prompt"] = prompt,
+				["is_user_input_required"] = requireInput,
 			};
-			req.Content = new StringContent(JsonSerializer.Serialize(payload), Encoding.UTF8, "application/json");
+			req.Content = new StringContent(payload.ToJsonString(), Encoding.UTF8, "application/json");
 			var resp = await _http.SendAsync(req);
 			var body = await resp.Content.ReadAsStringAsync();
 			if (!resp.IsSuccessStatusCode) {
@@ -565,7 +566,7 @@ public class TwitchService
 				AppLogger.Instance.Warning($"Update reward failed: {(int)resp.StatusCode} - {body}");
 				return RewardResult.Fail(msg);
 			}
-			var json   = JsonSerializer.Deserialize<JsonElement>(body);
+			var json   = JsonElement.Parse(body);
 			var reward = ParseReward(json.GetProperty("data")[0]);
 			AppLogger.Instance.Information($"Updated channel point reward \"{reward.Title}\" ({reward.Id})");
 			return RewardResult.Ok(reward, $"Updated reward \"{reward.Title}\".");
@@ -577,7 +578,7 @@ public class TwitchService
 
 	private static string ExtractApiMessage(string body) {
 		try {
-			var json = JsonSerializer.Deserialize<JsonElement>(body);
+			var json = JsonElement.Parse(body);
 			if (json.TryGetProperty("message", out var m) && m.GetString() is { Length: > 0 } s)
 				return s;
 		}

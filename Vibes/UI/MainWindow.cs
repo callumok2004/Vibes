@@ -109,7 +109,7 @@ public class MainWindow : Window
 			if (role is { } r) WindowDecorationProperties.SetElementRole(b, r);
 			return b;
 		}
-		var toTray = Caption("Hide to tray", "M0,2.5L5,7.5L10,2.5", HideToTray);
+		var toTray = Caption("Hide to tray", "M0,2.5L5,7.5L10,2.5", HideToTray, WindowDecorationsElementRole.User);
 		ToolTip.SetTip(toTray, "Hide to tray");
 		var close = Caption("Close", "M0,0L10,10M10,0L0,10", Close, WindowDecorationsElementRole.CloseButton).Class("close");
 		bar.Children.Add(Ui.Row(0, toTray,
@@ -289,6 +289,7 @@ public class MainWindow : Window
 			exit.Click += (_, _) => Close();
 			_tray = new TrayIcon { Icon = LoadIcon(), ToolTipText = "Vibes", Menu = new NativeMenu { open, new NativeMenuItemSeparator(), exit } };
 			_tray.Clicked += (_, _) => ShowFromTray();
+			TrayIcon.SetIcons(Application.Current!, [_tray]);
 		}
 		_tray.IsVisible = true;
 		_content.Content = null;

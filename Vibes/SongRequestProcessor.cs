@@ -9,7 +9,7 @@ public class SongRequestProcessor
 
 	private DateTime _lastGlobalSr = DateTime.MinValue;
 	private readonly Dictionary<string, DateTime> _lastUserSr = new(StringComparer.OrdinalIgnoreCase);
-	private readonly Dictionary<CommandType, DateTime> _lastCommandUse = [];
+	private readonly Dictionary<(CommandType Type, string User), DateTime> _lastCommandUse = [];
 	private readonly HashSet<string> _voteSkipUsers = new(StringComparer.OrdinalIgnoreCase);
 
 	private SongRequestProcessor() { }
@@ -36,11 +36,13 @@ public class SongRequestProcessor
 			var level = await GetUserLevel(msg, followerMatters);
 			if (!cmd.AllowedUserLevels.Contains((int)level)) return;
 
-			if (cmd.CooldownSeconds > 0 &&
-			    _lastCommandUse.TryGetValue(cmd.CommandType, out var lastUse) &&
-			    (DateTime.Now - lastUse).TotalSeconds < cmd.CooldownSeconds)
+			var cooldown = cmd.CooldownOr(cfg.CommandCooldown);
+			var use      = (cmd.CommandType, cmd.IsPerUser() ? msg.Login : "");
+			if (cooldown > 0 &&
+			    _lastCommandUse.TryGetValue(use, out var lastUse) &&
+			    (DateTime.Now - lastUse).TotalSeconds < cooldown)
 				return;
-			_lastCommandUse[cmd.CommandType] = DateTime.Now;
+			_lastCommandUse[use] = DateTime.Now;
 
 			var matchedTrigger = triggers.First(t =>
 				msg.Message.Equals(t, StringComparison.OrdinalIgnoreCase) ||

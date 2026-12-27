@@ -224,7 +224,7 @@ public class SettingsView : DockPanel
 				Text("Client ID", Cfg.SpotifyClientId, v => Cfg.SpotifyClientId = v,
 					"From your app at developer.spotify.com. The Guide tab has the steps.")),
 			new("Advanced", 0,
-				Number("Update every (s)", () => Cfg.SpotifyFetchRate, v => { Cfg.SpotifyFetchRate = v; if (spotify.IsAuthorized) spotify.StartPolling(); },
+				Number("Update every (sec)", () => Cfg.SpotifyFetchRate, v => { Cfg.SpotifyFetchRate = v; if (spotify.IsAuthorized) spotify.StartPolling(); },
 					"How often Vibes checks what's playing. Higher is lighter but slower to react.", 1, 60),
 				Number("Sign-in port", () => Cfg.SpotifyCallbackPort, v => Cfg.SpotifyCallbackPort = v,
 					"Used when you connect. If you change it, update the redirect URI in your Spotify app too.", 1024, 65535)),
@@ -314,27 +314,69 @@ public class SettingsView : DockPanel
 			Number("Moderator", () => Cfg.TwSrMaxReqModerator, v => Cfg.TwSrMaxReqModerator = v),
 			Number("Broadcaster", () => Cfg.TwSrMaxReqBroadcaster, v => Cfg.TwSrMaxReqBroadcaster = v)),
 		new("Cooldowns", 1,
-			Number("Everyone (s)", () => Cfg.TwSrCooldown, v => Cfg.TwSrCooldown = v,
+			Number("Everyone (sec)", () => Cfg.TwSrCooldown, v => Cfg.TwSrCooldown = v,
 				"Gap between any two requests, whoever sends them. 0 turns it off."),
-			Number("Per user (s)", () => Cfg.TwSrPerUserCooldown, v => Cfg.TwSrPerUserCooldown = v,
+			Number("Per user (sec)", () => Cfg.TwSrPerUserCooldown, v => Cfg.TwSrPerUserCooldown = v,
 				"How long one person waits before requesting again. 0 turns it off.")),
 		new("Queue", 1,
 			Number("Max requests waiting", () => Cfg.MaxQueueLength, v => Cfg.MaxQueueLength = v,
 				"Across everyone. 0 means no limit.")),
 	];
 
-	private const string CommandColumns = "48,1.1*,1*,86,136,1.9*";
+	private const string CommandColumns = "48,1.3*,1*,168,122,1.6*";
 
 	private Section[] Commands() {
 		var head = Ui.Columns(CommandColumns, Ui.Text(""), Ui.Text("Command", "dim"), Ui.Text("Trigger", "dim"),
-			Ui.Text("Cooldown (s)", "dim"), Ui.Text("Minimum level", "dim"), Ui.Text("Aliases", "dim"));
+			Ui.Text("Cooldown (sec)", "dim"), Ui.Text("Minimum level", "dim"), Ui.Text("Aliases", "dim"));
 		head.ColumnSpacing = 8;
-		var rows = new List<Setting> { new("", Ui.Ruled(head, 26)) };
-		foreach (var cmd in Cfg.Commands) rows.Add(CommandRow(cmd));
+
+		var boxes  = Cfg.Commands.Select(CooldownBox).ToList();
+		var global = Ui.Number("Global cooldown", () => Cfg.CommandCooldown, v => {
+			Cfg.CommandCooldown = v;
+			foreach (var box in boxes) box.PlaceholderText = $"{v}";
+			Save();
+		});
+		var apply = Ui.Button("Apply to all", () => {
+			foreach (var cmd in Cfg.Commands) cmd.CooldownSeconds = 0;
+			foreach (var box in boxes) box.Text = "";
+			Save();
+		});
+		const string tip = "Leave a command blank to use this, or 0 for no cooldown.";
+		var top = Ui.Row(7, Ui.Text("Global cooldown (sec)", "label"), Ui.Help(tip), global, apply);
+		top.HorizontalAlignment = HorizontalAlignment.Right;
+		top.Margin = new Thickness(0, 0, 0, 8);
+
+		var rows = new List<Setting> { new($"Global cooldown (sec) {tip}", top), new("", Ui.Ruled(head, 26)) };
+		rows.AddRange(Cfg.Commands.Select((cmd, i) => CommandRow(cmd, boxes[i])));
 		return [new("", 2, [.. rows])];
 	}
 
-	private static Setting CommandRow(TwitchCommand cmd) {
+	private static TextBox CooldownBox(TwitchCommand cmd) {
+		string Shown() => cmd.CooldownSeconds switch { 0 => "", < 0 => "0", var own => $"{own}" };
+		void Set(int stored) {
+			if (stored == cmd.CooldownSeconds) return;
+			cmd.CooldownSeconds = stored;
+			Save();
+		}
+
+		var box = new TextBox { Text = Shown(), PlaceholderText = $"{Cfg.CommandCooldown}" }.Named($"{cmd.Name} cooldown");
+		box.TextChanged += (_, _) => {
+			if (string.IsNullOrWhiteSpace(box.Text)) Set(0);
+			else if (int.TryParse(box.Text, out var v) && v is >= 0 and <= 1_000_000) Set(v == 0 ? -1 : v);
+		};
+		box.LostFocus += (_, _) => box.Text = Shown();
+		box.KeyDown += (_, e) => {
+			var step = e.Key == Key.Up ? 1 : e.Key == Key.Down ? -1 : 0;
+			if (step == 0) return;
+			var v = Math.Clamp(cmd.CooldownOr(Cfg.CommandCooldown) + step, 0, 1_000_000);
+			Set(v == 0 ? -1 : v);
+			box.Text = Shown();
+			e.Handled = true;
+		};
+		return box;
+	}
+
+	private static Setting CommandRow(TwitchCommand cmd, TextBox cooldown) {
 		var min   = cmd.AllowedUserLevels.Count > 0 ? cmd.AllowedUserLevels.Min() : 0;
 		var plain = min is >= 0 and <= 7 && cmd.AllowedUserLevels.Distinct().Count() == 8 - min;
 		var level = Ui.Select($"{cmd.Name} minimum level", Levels, plain ? min : -1, v => {
@@ -343,15 +385,20 @@ public class SettingsView : DockPanel
 		});
 		if (!plain) level.PlaceholderText = "Custom";
 
+		var scope = Ui.Select($"{cmd.Name} cooldown applies to", ["Everyone", "Per user"], cmd.IsPerUser() ? 1 : 0, v => {
+			cmd.CooldownPerUser = v == 1;
+			Save();
+		});
+		var timing = Ui.Columns("*,104", cooldown, scope);
+		timing.ColumnSpacing = 4;
+
 		var grid = Ui.Columns(CommandColumns,
 			Ui.Switch(cmd.Name, cmd.IsEnabled, v => { cmd.IsEnabled = v; Save(); }),
 			Ui.Ellipsis(cmd.Name),
 			Ui.Input($"{cmd.Name} trigger", cmd.Trigger, v => { cmd.Trigger = v.Trim(); Save(); }),
-			Ui.Number($"{cmd.Name} cooldown", () => cmd.CooldownSeconds, v => { cmd.CooldownSeconds = v; Save(); }),
-			level, Aliases(cmd));
+			timing, level, Aliases(cmd));
 		grid.ColumnSpacing = 8;
 		grid.Children[0].HorizontalAlignment = HorizontalAlignment.Left;
-		grid.Children[3].Width = double.NaN;
 		grid.Margin = new Thickness(0, 4);
 		return new($"{cmd.Name} {cmd.Trigger} {string.Join(' ', cmd.Aliases)} command", Ui.Ruled(grid, 40));
 	}

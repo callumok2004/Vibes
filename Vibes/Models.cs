@@ -8,7 +8,12 @@ public class TwitchCommand
 	public List<string> Aliases { get; set; } = [];
 	public bool IsEnabled { get; set; } = true;
 	public int CooldownSeconds { get; set; } = 0;
+	public bool? CooldownPerUser { get; set; }
 	public List<int> AllowedUserLevels { get; set; } = [0, 1, 2, 3, 4, 5, 6, 7];
+
+	public int CooldownOr(int global) => CooldownSeconds switch { 0 => global, < 0 => 0, var own => own };
+
+	public bool IsPerUser() => CooldownPerUser ?? CommandType is CommandType.Voteskip or CommandType.Position or CommandType.Remove;
 
 	public static List<TwitchCommand> Defaults() => [
 		new() { CommandType = CommandType.Song,      Name = "Now Playing",    Trigger = "!song",     IsEnabled = true  },

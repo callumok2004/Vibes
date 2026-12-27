@@ -96,6 +96,7 @@ public class AppConfig
 	public string BotRespPlayPause { get; set; } = "Playback is now {state}.";
 
 	// -- COMMANDS --------------------------------------------------------------
+	public int CommandCooldown { get; set; } = 0;
 	public List<TwitchCommand> Commands { get; set; } = TwitchCommand.Defaults();
 
 	// -- BLOCKLISTS ------------------------------------------------------------
